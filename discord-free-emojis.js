@@ -1,5 +1,5 @@
 // @description Send custom emoji for free: locked custom emoji leave the message box as images (or invisible markdown links), and the picker shows them without a Nitro lock.
-// @version 1.11.3
+// @version 1.12.0
 // @author An0 (ported to Sunbird)
 // @permissions messages http
 /*
@@ -25,18 +25,19 @@
  *    token carries the name and id, so no emoji lookup is needed: "a" prefix
  *    marks animated emoji, exactly like the old originalName/animated logic.
  *
- * 3. Settings (useNativeEmojiSize, hideNitroCss, enableMiscellaneousCSS,
- *    invisibleEmojiLink): phoenix.settings.define, read live from the returned
- *    object. The old FreeEmojis.config.json defaults match the code defaults.
+ * 3. Settings (useNativeEmojiSize, invisibleEmojiLink): phoenix.settings.define,
+ *    read live from the returned object. The old hideNitroCss and
+ *    enableMiscellaneousCSS toggles were dropped: they have no DOM/CSS to hang
+ *    on in Sunbird. useNativeEmojiSize now defaults to OFF so every emoji ships
+ *    at 48px — Discord's default size — instead of at native size; the toggle
+ *    still lets you opt back into native size.
  *
- * 4. CSS (hideNitroCss + miscellaneous CSS): GAP. Sunbird's view model has no
- *    DOM, so the old CSS rules (shrinking the lock icon, hiding the server
- *    icon lock, hiding the "Unlock every emoji with Nitro" pop-up and the
- *    frequently-used divider, transparent Nitro background, 150px jumboable
- *    emoji, taller emoji drawer) have no stylesheet to hang on; Phoenix's
- *    native view tree carries no such CSS classes. The one piece that does map
- *    is hiding the "Send a gift" button, via ui.hide("composer.gift") while
- *    "Enable Miscellaneous CSS" is on.
+ * 4. CSS: GAP. Sunbird's view model has no DOM, so the old CSS rules (shrinking
+ *    the lock icon, hiding the server icon lock, hiding the "Unlock every emoji
+ *    with Nitro" pop-up and the frequently-used divider, transparent Nitro
+ *    background, 150px jumboable emoji, taller emoji drawer) have no stylesheet
+ *    to hang on. The one piece that does map is hiding the "Send a gift" button
+ *    via ui.hide("composer.gift"), now always on.
  *
  * 5. Fidelity gap: the old plugin rewrote only LOCKED/invalid emoji; Nitro
  *    owners' own unlocked emoji kept their <a?:name:id> form. onSend receives
@@ -51,18 +52,6 @@
             type: "switch",
             title: "Use native emoji size",
             description: "Sends emoji at their native size. Otherwise every emoji is scaled to 48px, Discord's default size.",
-            default: true
-        },
-        hideNitroCss: {
-            type: "switch",
-            title: "Hide Nitro CSS",
-            description: "Hides Nitro upsell chrome with CSS. GAP: Sunbird has no DOM, so this does nothing here; the lock still hides in the picker via onEmojiPick.",
-            default: true
-        },
-        enableMiscellaneousCSS: {
-            type: "switch",
-            title: "Enable Miscellaneous CSS",
-            description: "Bigger emojis, taller emoji drawer, hidden gift button. Only the gift-button hide maps to Sunbird; the rest has no CSS to hang on.",
             default: false
         },
         invisibleEmojiLink: {
@@ -109,10 +98,9 @@
     // insert the <a?:name:id> token itself, which onSend then rewrites.
     phoenix.messages.onEmojiPick(() => {});
 
-    // The one CSS piece that maps: hide the "Send a gift" button while the
-    // miscellaneous setting is on. Everything else in that CSS group is a gap
-    // (see the header note).
-    if (phoenix.ui && phoenix.ui.hide && settings.enableMiscellaneousCSS) {
+    // The one CSS piece that maps: hide the "Send a gift" button, always on.
+    // Everything else in that old CSS group is a gap (see the header note).
+    if (phoenix.ui && phoenix.ui.hide) {
         const removeGift = phoenix.ui.hide("composer.gift");
         phoenix.onUnload(() => removeGift());
     }
