@@ -6,7 +6,7 @@
  * Port of FreeEmojis (EpicGazel/DiscordFreeEmojis) to Sunbird /
  * OpenCord Revived Phoenix.
  *
- * Credits: ported by 2fast and qwen4.
+ * Credits: ported by Mr2Fast and Qwen4.
  * Ported from FreeEmojis v1.11.3 by An0 & EpicGazel (original).
  *
  * How the old features map:

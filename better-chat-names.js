@@ -5,7 +5,7 @@
 /*
  * Port of BetterChatNames for Sunbird (Phoenix).
  *
- * Credits: ported by 2fast and qwen4.
+ * Credits: ported by Mr2Fast and Qwen4.
  * Ported from BetterChatNames v1.9.3 by Break-Ben (original).
  *
  * Sunbird renders the channel list from its read-only cache, and the channel

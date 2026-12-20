@@ -1,8 +1,8 @@
-﻿# sunbird-plugins
+# sunbird-plugins
 
 Plugins ported from BetterDiscord to Sunbird / Phoenix (OpenCord Revived).
 
-Ported by **2fast** and **qwen4**.
+Ported by **Mr2Fast** and **Qwen4**.
 
 ## Plugins
 
