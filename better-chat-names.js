@@ -1,20 +1,18 @@
 // @description Renames channel names everywhere they appear: capitalise words, drop dashes and underscores, remove emojis, plus custom capitalisation overrides.
 // @version 3.1.0
-// @author Break-Ben (ported to Sunbird)
+// @author Mr2Fast and Qwen4
 // @permissions discord gateway
 /*
- * Port of BetterChatNames for Sunbird (Phoenix).
+ * BetterChatNames port for Sunbird/Phoenix — ported by Mr2Fast and Qwen4.
+ * Original: BetterChatNames v1.9.3 by Break-Ben.
  *
- * Credits: ported by Mr2Fast and Qwen4.
- * Ported from BetterChatNames v1.9.3 by Break-Ben (original).
+ * What it does: renames channels everywhere — capitalises words, drops
+ * dashes/underscores, strips emoji, applies custom capitalisation overrides.
  *
- * Sunbird renders the channel list from its read-only cache, and the channel
- * list does not reliably flow through the gateway/REST hooks, so this build:
- *   1. rewrites channel names in every gateway event and REST response it sees,
- *   2. reads the cached channels from the store and re-feeds renamed
- *      channelUpdate events back into the client so it re-renders,
- *   3. records a full diagnostic trail so the rename route can be verified
- *      against the real runtime.
+ * How it works: rewrites channel names in gateway events and REST responses,
+ * then re-feeds renamed channels from the local store as channelUpdate events
+ * so the client re-renders the list. It also keeps a diagnostic trail in
+ * phoenix.storage for verifying the rename route against the real runtime.
  */
 (() => {
     const settings = phoenix.settings.define({
@@ -274,10 +272,9 @@
         diag.restErr = String((e && e.message) || e);
     }
 
-    // 5. Re-feed route: read the cached channels from the store, rename them,
-    //    and enqueue channelUpdate events so the client re-renders the list.
-    //    The channels table is (k TEXT, v BLOB); CAST(v AS TEXT) returns the
-    //    JSON as a string. stores.sql returns a Promise, so this awaits it.
+    // 5. Re-feed: read cached channels from the store (channels table is
+    //    k TEXT, v BLOB; CAST(v AS TEXT) yields the JSON string), rename them,
+    //    then enqueue channelUpdate events so the client re-renders.
     (async () => {
         try {
             const rows = await phoenix.stores.sql(

@@ -1,50 +1,21 @@
 // @description Send custom emoji for free: locked custom emoji leave the message box as images (or invisible markdown links), and the picker shows them without a Nitro lock.
 // @version 1.12.0
-// @author An0 (ported to Sunbird)
+// @author Mr2Fast and Qwen4
 // @permissions messages http
 /*
- * Port of FreeEmojis (EpicGazel/DiscordFreeEmojis) to Sunbird /
- * OpenCord Revived Phoenix.
+ * FreeEmojis port for Sunbird/Phoenix — ported by Mr2Fast and Qwen4.
+ * Original: FreeEmojis v1.11.3 by An0 & EpicGazel.
  *
- * Credits: ported by Mr2Fast and Qwen4.
- * Ported from FreeEmojis v1.11.3 by An0 & EpicGazel (original).
+ * What it does: locked (Nitro) custom emoji become usable — the picker shows
+ * them without a lock, and they send as plain images instead of token text.
  *
- * How the old features map:
- *
- * 1. "searchWithoutFetchingLatest" patch (locked emoji show up in the picker
- *    search) and the "getEmojiUnavailableReason" -> null patch (no lock shown
- *    on emoji): replaced by phoenix.messages.onEmojiPick. Registering that
- *    handler makes Phoenix count Nitro-required emoji as usable in the message
- *    box, so the picker and autocomplete show them without a lock. The handler
- *    itself returns nothing, so Phoenix inserts the <a?:name:id> token itself;
- *    the send hook below rewrites the token.
- *
- * 2. The message emoji "parse" patch (rewrite locked/invalid emoji tokens into
- *    cdn.discordapp.com URLs before send): replaced by phoenix.messages.onSend,
- *    which rewrites every <a?:name:id> token in outgoing message text. The
- *    token carries the name and id, so no emoji lookup is needed: "a" prefix
- *    marks animated emoji, exactly like the old originalName/animated logic.
- *
- * 3. Settings (useNativeEmojiSize, invisibleEmojiLink): phoenix.settings.define,
- *    read live from the returned object. The old hideNitroCss and
- *    enableMiscellaneousCSS toggles were dropped: they have no DOM/CSS to hang
- *    on in Sunbird. useNativeEmojiSize now defaults to OFF so every emoji ships
- *    at 48px — Discord's default size — instead of at native size; the toggle
- *    still lets you opt back into native size.
- *
- * 4. CSS: GAP. Sunbird's view model has no DOM, so the old CSS rules (shrinking
- *    the lock icon, hiding the server icon lock, hiding the "Unlock every emoji
- *    with Nitro" pop-up and the frequently-used divider, transparent Nitro
- *    background, 150px jumboable emoji, taller emoji drawer) have no stylesheet
- *    to hang on. The one piece that does map is hiding the "Send a gift" button
- *    via ui.hide("composer.gift"), now always on.
- *
- * 5. Fidelity gap: the old plugin rewrote only LOCKED/invalid emoji; Nitro
- *    owners' own unlocked emoji kept their <a?:name:id> form. onSend receives
- *    only the text and cannot tell locked from unlocked without an emoji
- *    lookup, so this port rewrites every custom emoji token it sees. For a
- *    Nitro user that turns a native emoji into an embedded image; the picture
- *    is the same one Discord would render.
+ * How it works: phoenix.messages.onEmojiPick makes Phoenix count Nitro emoji
+ * as usable (no lock in picker/autocomplete); phoenix.messages.onSend then
+ * rewrites every <a?:name:id> token into a cdn.discordapp.com image URL
+ * (48px by default, native size optional). The "Send a gift" button is hidden.
+ * Sunbird has no DOM, so the original's CSS tweaks have no counterpart.
+ * Note: every custom emoji token is rewritten, not just locked ones — for a
+ * Nitro owner this embeds their own emoji as the same image Discord renders.
  */
 (() => {
     const settings = phoenix.settings.define({
@@ -78,28 +49,23 @@
         let index = 0;
         return text.replace(/<(a)?:([^:]+):(\d+)>/g, (token, animated, name, id) => {
             const url = buildUrl(id, !!animated, index++);
-            // Invisible markdown link with the zero-width character, like the old
-            // replacement; plain URL when the setting is off.
-            // U+E0100, the same invisible character the old plugin used.
+            // Invisible markdown link (U+E0100) when enabled; plain URL otherwise.
             return settings.invisibleEmojiLink ? "[\u{E0100}](" + url + ") " : url;
         });
     }
 
-    // Rewrite locked emoji tokens on the way out, the old parse patch's job.
+    // Rewrite emoji tokens on the way out (the old parse patch's job).
     phoenix.messages.onSend(text => {
         if (!text || text.indexOf("<") === -1) return;
         const rewritten = rewrite(text);
         if (rewritten !== text) return rewritten;
     });
 
-    // Registering the pick handler is what unlocks the picker: Phoenix counts
-    // Nitro-required emoji as usable in the message box, so the picker and
-    // autocomplete show them without a lock. Returning nothing lets Phoenix
-    // insert the <a?:name:id> token itself, which onSend then rewrites.
+    // This is what unlocks the picker: returning nothing lets Phoenix insert
+    // the token itself, which onSend then rewrites.
     phoenix.messages.onEmojiPick(() => {});
 
-    // The one CSS piece that maps: hide the "Send a gift" button, always on.
-    // Everything else in that old CSS group is a gap (see the header note).
+    // Hide the "Send a gift" button (the one CSS piece that maps to Sunbird).
     if (phoenix.ui && phoenix.ui.hide) {
         const removeGift = phoenix.ui.hide("composer.gift");
         phoenix.onUnload(() => removeGift());
