@@ -1,7 +1,7 @@
 // @description Send custom emoji for free: locked custom emoji leave the message box as images (or invisible markdown links), and the picker shows them without a Nitro lock.
 // @version 1.12.0
-// @author Mr2Fast and Qwen4
-// @permissions messages http
+// @author Mr2Fast
+// @permissions messages
 /*
  * FreeEmojis port for Sunbird/Phoenix — ported by Mr2Fast and Qwen4.
  * Original: FreeEmojis v1.11.3 by An0 & EpicGazel.

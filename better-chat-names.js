@@ -1,6 +1,6 @@
 // @description Renames channel names everywhere they appear: capitalise words, drop dashes and underscores, remove emojis, plus custom capitalisation overrides.
 // @version 3.1.0
-// @author Mr2Fast and Qwen4
+// @author Mr2Fast
 // @permissions discord gateway
 /*
  * BetterChatNames port for Sunbird/Phoenix — ported by Mr2Fast and Qwen4.
