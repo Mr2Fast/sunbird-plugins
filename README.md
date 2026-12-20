@@ -1,0 +1,17 @@
+﻿# sunbird-plugins
+
+Plugins ported from BetterDiscord to Sunbird / Phoenix (OpenCord Revived).
+
+Ported by **2fast** and **qwen4**.
+
+## Plugins
+
+| Plugin | Ported from | Original version | Original author |
+| ----------------------- | ------------- | ---------------- | ---------------- |
+| better-chat-names.js | BetterChatNames | v1.9.3 | Break-Ben |
+| discord-free-emojis.js | FreeEmojis | v1.11.3 | An0 & EpicGazel |
+
+## Runtime
+
+- Sunbird (Phoenix). JS plugins load from `%LOCALAPPDATA%\DiscordPhoenix\sunbird\plugins`.
+- Plugins use the typed `phoenix` API on the QuickJS runtime.
