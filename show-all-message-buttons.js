@@ -1,5 +1,5 @@
-// @description Delete a message with a single click and toggle its pin with a double tap - no shift key required.
-// @version 1.0.0
+// @description Toggle a message's pin with a double tap, and optionally delete messages with a single click - no shift key required.
+// @version 1.0.1
 // @author Mr2Fast
 // @permissions hooks discord-write
 /*
@@ -14,7 +14,8 @@
  *
  * How it works: Sunbird has no DOM, so the hover toolbar itself cannot be
  * patched. This port wires the same intent onto Phoenix's desktop row events:
- *   - a plain single click on a message row deletes it (No Shift Delete),
+ *   - a plain single click on a message row deletes it, but only when No Shift
+ *     Delete is enabled (it defaults off so ordinary clicks do not delete),
  *   - a plain double tap toggles that message's pin (No Shift Pin).
  * Delete and pin go through Discord's own REST endpoints - the same calls the
  * original's MessageActions.deleteMessage and PinActions.pinMessage make - and
@@ -50,8 +51,8 @@
         noShiftDelete: {
             type: "switch",
             title: "No Shift Delete",
-            description: "Remove requirement to hold shift for deleting a message.",
-            default: true
+            description: "Remove requirement to hold shift for deleting a message. When enabled, a plain single click deletes the message.",
+            default: false
         },
         noShiftPin: {
             type: "switch",
