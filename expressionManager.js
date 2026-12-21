@@ -1,5 +1,5 @@
 // @description Manage your server emojis and stickers: clone any emoji or sticker from a message into another server, rename, delete, copy link, open link, and check slot counts before uploading.
-// @version 1.0.0
+// @version 1.1.0
 // @author Mr2Fast
 // @permissions discord http
 /**
@@ -19,6 +19,12 @@
  * - No DOM/React. Menus come from phoenix.ui.addMessageAction (message long
  *   press), phoenix.ui.choose (bottom sheet server picker), phoenix.ui.toast
  *   and phoenix.ui.notify.
+ *
+ * 1.1.0: clone reads permission bits (ADMINISTRATOR, MANAGE_GUILD_EXPRESSIONS,
+ *   CREATE_GUILD_EXPRESSIONS) instead of permission names, and falls back to the
+ *   member's own permissions when the guild list omits them, so the server picker
+ *   actually appears. Rename opens a page with a text field so you pick the new
+ *   name instead of re-saving the old one.
  */
 (function () {
 	"use strict";
@@ -113,17 +119,50 @@
 		return PREMIUM_TIER_STICKER_LIMIT[tier] || PREMIUM_TIER_STICKER_LIMIT[0];
 	}
 
-	function guildHasExpressionPermission(guild, meId) {
+	// Discord serializes permissions as a variable-length integer string (API v8+), so this
+	// reads the bits, not permission names. ADMINISTRATOR, MANAGE_GUILD_EXPRESSIONS (the old
+	// MANAGE_EMOJIS_AND_STICKERS shares the same bit) and CREATE_GUILD_EXPRESSIONS all let a
+	// member add or manage emojis and stickers.
+	const EXPRESSION_PERMISSION_BITS = [
+		BigInt(1) << BigInt(3),  // ADMINISTRATOR
+		BigInt(1) << BigInt(30), // MANAGE_GUILD_EXPRESSIONS
+		BigInt(1) << BigInt(43)  // CREATE_GUILD_EXPRESSIONS
+	];
+
+	function permissionsAllowExpressions(perms) {
+		if (perms === undefined || perms === null) return false;
+		if (Array.isArray(perms)) {
+			return perms.some(p =>
+				p === "ADMINISTRATOR" || p === "MANAGE_GUILD_EXPRESSIONS" ||
+				p === "MANAGE_EMOJIS_AND_STICKERS" || p === "CREATE_GUILD_EXPRESSIONS"
+			);
+		}
+		let value;
+		try { value = BigInt(perms); } catch (_) { return false; }
+		return EXPRESSION_PERMISSION_BITS.some(bit => (value & bit) !== 0n);
+	}
+
+	async function guildCanManageExpressions(guild, meId) {
 		if (guild.owner_id === meId) return true;
-		const perms = guild.permissions || [];
-		return perms.includes("CREATE_GUILD_EXPRESSIONS") || perms.includes("MANAGE_GUILD_EXPRESSIONS");
+		let perms = guild.permissions;
+		if (perms === undefined || perms === null) {
+			// The partial guild from /users/@me/guilds usually carries no permissions field,
+			// so read the member's own permissions instead.
+			try {
+				const member = await getJson(`/guilds/${guild.id}/members/@me`);
+				perms = member.permissions;
+			} catch (_) {
+				return false;
+			}
+		}
+		return permissionsAllowExpressions(perms);
 	}
 
 	async function candidateGuilds(meId, kind) {
 		const guilds = await getJson("/users/@me/guilds");
 		const out = [];
 		for (const guild of guilds) {
-			if (!guildHasExpressionPermission(guild, meId)) continue;
+			if (!(await guildCanManageExpressions(guild, meId))) continue;
 			try {
 				const full = await getGuild(guild.id);
 				const list = kind === "emoji" ? await getGuildEmojis(guild.id) : await getGuildStickers(guild.id);
@@ -273,17 +312,44 @@
 			notify("Could not find the server for this emoji.", true);
 			return;
 		}
-		const name = sanitizeEmojiName(currentName) || "FakeNitroEmoji";
-		if (name.length < 2 || name.length > 32) {
-			notify("Emoji name must be 2 to 32 characters.", true);
+		if (!phoenix.ui.openPage) {
+			notify("Renaming needs a Phoenix build with page support.", true);
 			return;
 		}
-		try {
-			await phoenix.discord.patch(`/guilds/${guildId}/emojis/${emojiId}`, { name });
-			toast(`Renamed to ${name}`);
-		} catch (err) {
-			notify(`Rename failed: ${err.message}`, true);
-		}
+		let typed = currentName || "";
+		let handle = null;
+		const submit = async () => {
+			const name = sanitizeEmojiName(typed);
+			if (name.length < 2 || name.length > 32) {
+				notify("Emoji name must be 2 to 32 characters (letters, numbers, _ or -).", true);
+				return;
+			}
+			try {
+				await phoenix.discord.patch(`/guilds/${guildId}/emojis/${emojiId}`, { name });
+				toast(`Renamed to ${name}`);
+				if (handle) handle.close();
+			} catch (err) {
+				notify(`Rename failed: ${err.message}`, true);
+			}
+		};
+		handle = phoenix.ui.openPage({
+			title: "Rename emoji",
+			sections: [
+				{
+					type: "field",
+					title: "Emoji name",
+					description: "2 to 32 characters. Letters, numbers, underscore and dash.",
+					value: currentName || "",
+					onInput(text) { typed = text; }
+				},
+				{
+					type: "buttons",
+					buttons: [
+						{ label: "Rename", primary: true, onPress() { void submit(); } }
+					]
+				}
+			]
+		});
 	}
 
 	async function deleteEmoji(ctx, emojiId) {
