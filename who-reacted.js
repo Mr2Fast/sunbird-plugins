@@ -1,5 +1,5 @@
 // @description Shows who reacted to a message: each reaction's reactors are listed under the message.
-// @version 1.0.0
+// @version 1.0.1
 // @author Mr2Fast
 // @permissions gateway discord-read
 /*
@@ -137,8 +137,30 @@
         return user.global_name || user.username || "?";
     }
 
+    // Phoenix's desktop runtime hands message accessories only the message id
+    // (no cached message on the context), so the message is fetched over REST
+    // and cached per message. The channel comes from phoenix.here(), the
+    // channel currently being viewed, which is where the rendered message is.
+    const messageCache = {};
+
+    function getMessage(channelId, messageId) {
+        if (messageId in messageCache) return Promise.resolve(messageCache[messageId]);
+        return phoenix.discord.get("/channels/" + channelId + "/messages/" + messageId)
+            .then(res => {
+                if (!res.ok) return null;
+                const message = res.json();
+                messageCache[messageId] = message;
+                return message;
+            })
+            .catch(() => null);
+    }
+
     async function render(ctx) {
-        const message = ctx.message;
+        const messageId = ctx.messageId;
+        const here = phoenix.here();
+        const channelId = ctx.channelId || (here && here.channelId) || null;
+        if (!messageId || !channelId) return null;
+        const message = await getMessage(channelId, messageId);
         if (!message || !Array.isArray(message.reactions) || message.reactions.length === 0) return null;
         if (message.reactions.length > settings.reactionLimit) return null;
         if (settings.disableReadOnlyChannels && await isReadOnly(message.channel_id)) return null;
@@ -170,6 +192,7 @@
         for (const key in reactions) {
             if (key.indexOf(messageId + ":") === 0) delete reactions[key];
         }
+        delete messageCache[messageId];
     }
 
     function onReactionEvent(payload) {
