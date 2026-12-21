@@ -1,5 +1,5 @@
 // @description Manage your server emojis and stickers: clone any emoji or sticker from a message into another server, rename, delete, copy link, open link, and check slot counts before uploading.
-// @version 1.1.3
+// @version 1.1.4
 // @author Mr2Fast
 // @permissions discord http
 /**
@@ -37,6 +37,12 @@
  *   .gif URL for static emoji and serves GIF only for animated ones, so the clone now
  *   probes GIF first and falls back to WebP for static emoji, then uploads with the
  *   matching extension and MIME type. Copy Emoji Link picks the format the same way.
+ *
+ * 1.1.4: sticker clone measures the fetched image and bails with a clear message when
+ *   it exceeds MAX_STICKER_SIZE_BYTES. Phoenix JS has no byte path, so the image
+ *   round-trips through lossy text() and inflates on the way back out; Discord caps the
+ *   uploaded asset at 32 MiB, so an oversized sticker would otherwise fail with a raw
+ *   400 instead of a readable warning.
  */
 (function () {
 	"use strict";
@@ -244,7 +250,7 @@
 		return { body, contentType: `multipart/form-data; boundary=${boundary}` };
 	}
 
-	async function cloneEmoji(sourceEmojiId, sourceName, messageContent) {
+	async function cloneEmoji(sourceEmojiId, sourceName) {
 		const guild = await pickGuild("emoji");
 		if (!guild) return;
 		const name = sanitizeEmojiName(sourceName) || "FakeNitroEmoji";
@@ -258,17 +264,16 @@
 			notify(`A server already has an emoji named ${name}.`, true);
 			return;
 		}
-		let image;
+		let asset;
 		try {
-			image = await fetchCdnText(emojiUrl(sourceEmojiId, 128));
+			asset = await fetchEmojiAsset(sourceEmojiId);
 		} catch (err) {
 			notify(`Could not fetch the emoji: ${err.message}`, true);
 			return;
 		}
-		const isAnimated = EMOJI_URL_RE.test(messageContent || "") || /\.(gif|webp)/.test(messageContent || "");
 		const mp = multipartBody(
 			[{ name: "name", value: name }],
-			{ name: "file", filename: `${name}.${isAnimated ? "gif" : "webp"}`, contentType: isAnimated ? "image/gif" : "image/webp", content: image }
+			{ name: "file", filename: `${name}.${asset.ext}`, contentType: asset.contentType, content: asset.text }
 		);
 		try {
 			await okOrThrow(await phoenix.discord.post(`/guilds/${guild.id}/emojis`, mp.body, { headers: { "Content-Type": mp.contentType } }));
@@ -301,6 +306,13 @@
 			image = await fetchCdnText(stickerUrl(sticker.id, sticker.format_type, 4096));
 		} catch (err) {
 			notify(`Could not fetch the sticker: ${err.message}`, true);
+			return;
+		}
+		// Phoenix JS has no byte path, so the image round-trips through lossy text() and
+		// inflates (~1.8x) on the way back out. Discord caps the uploaded asset at 32 MiB,
+		// so bail early with a clear message instead of letting a fat sticker hit a raw 400.
+		if (image.length > MAX_STICKER_SIZE_BYTES) {
+			notify(`That sticker is too large to clone (${Math.round(image.length / 1024)} KB).`, true);
 			return;
 		}
 		const ext = STICKER_EXT[sticker.format_type] || "png";
@@ -435,13 +447,14 @@
 		const reactions = message.reactions || [];
 		for (const reaction of reactions) {
 			const emoji = reaction.emoji;
-			if (emoji && emoji.id) return { id: emoji.id, name: emoji.name || null };
+			if (emoji && emoji.id) return { id: emoji.id, name: emoji.name || null, animated: !!emoji.animated };
 		}
 		const content = message.content || "";
-		const match = content.match(/<a?:(\w+)(?:~\d+)?: ?(\d+)>/);
-		if (match) return { id: match[2], name: match[1] };
+		// Capture the leading "a" so we know whether the emoji is animated (<a:name:id>).
+		const match = content.match(/<(a?):(\w+)(?:~\d+)?: ?(\d+)>/);
+		if (match) return { id: match[3], name: match[2], animated: match[1] === "a" };
 		const urlMatch = content.match(EMOJI_URL_RE);
-		if (urlMatch) return { id: urlMatch[1], name: null };
+		if (urlMatch) return { id: urlMatch[1], name: null, animated: false };
 		return null;
 	}
 
@@ -471,7 +484,7 @@
 		onPress: async (ctx) => {
 			const emoji = findEmojiInMessage(ctx.message);
 			if (!emoji) return;
-			await cloneEmoji(emoji.id, emoji.name, ctx.message && ctx.message.content);
+			await cloneEmoji(emoji.id, emoji.name);
 		}
 	});
 
@@ -492,7 +505,7 @@
 		visible: visibleForEmoji,
 		onPress: (ctx) => {
 			const emoji = findEmojiInMessage(ctx.message);
-			if (emoji) copyLink(emojiUrl(emoji.id, 512));
+			if (emoji) copyLink(emojiUrl(emoji.id, 512, emoji.animated));
 		}
 	});
 
