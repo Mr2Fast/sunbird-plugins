@@ -10,6 +10,7 @@ Ported by **Mr2Fast** and **Qwen4**.
 | ----------------------- | ------------- | ---------------- | ---------------- |
 | better-chat-names.js | BetterChatNames | v1.9.3 | Break-Ben |
 | discord-free-emojis.js | FreeEmojis | v1.11.3 | An0 & EpicGazel |
+| expressionManager.js | expressionManager + ExpressionCloner | v0.0.1 | Ven, Nuckyz, scattagain, sadan & Narukami |
 
 ## Runtime
 
