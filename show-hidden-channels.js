@@ -1,5 +1,5 @@
 // @description Shows hidden channels you don't have access to in the channel list, and shows who's connected to private voice channels.
-// @version 1.0.0
+// @version 1.0.1
 // @author Mr2Fast
 // @permissions gateway gateway-send discord-read
 /*
@@ -12,8 +12,8 @@
  * private voice channels. Mirrors the original's three settings — which hidden
  * channels to show, the icon style, and the icon placement.
  *
- * How it works: seeds a channel cache from Phoenix's local store (the `channels`
- * table), keeps it fresh from gateway channel events, and draws a lock or eye
+ * How it works: seeds channel, guild-role, and member caches from Phoenix's local
+ * store, keeps them fresh from gateway events, and draws a lock or eye
  * icon on hidden channel rows with addChannelDecoration. It drops the voice-state
  * send (op 4) for hidden voice channels it cannot connect to, and polls
  * phoenix.here() to open the lock-screen page when a hidden channel becomes the
@@ -34,8 +34,11 @@
  *   original renders.
  * - The subscription-tier cards and the paid-channel badge rely on Discord's
  *   GatedChannelStore / GuildRoleSubscriptionsStore, which Phoenix does not expose.
- * - Permission checks use the channel's computed `permissions` array (overwrites
- *   ignored), so per-role and per-user overwrites are not fully honoured.
+ * - Permission checks compute the signed-in user's effective permissions from the
+ *   cached guild roles, member roles, and channel/guild overwrites. Phoenix's
+ *   channel rows carry no computed `permissions` field, so nothing is read from
+ *   one; when the cache lacks the data for a guild, checks are skipped rather
+ *   than guessed, and a voice join is only dropped when it is certain.
  * - Guild nicknames for connected users are not resolved; names fall back to
  *   global_name/username via REST, then "Unknown user".
  * - The muted style is approximated with a dimmer icon colour; Discord's row-muted
@@ -118,6 +121,8 @@
 
     // ---- state ----
     const channels = new Map();        // channelId -> channel object
+    const guildCache = new Map();      // guildId -> { ownerId, rolePerms, rolePositions, overwrites }
+    const myRolesByGuild = new Map();  // guildId -> string[] of my role ids
     const voiceUsers = new Map();      // channelId -> Map<userId, true>
     const userChannel = new Map();     // userId -> channelId
     const userNames = new Map();       // userId -> resolved name
@@ -144,19 +149,74 @@
         return !!channel && typeof channel.flags === "number" && (channel.flags & flag) !== 0;
     }
 
-    // Approximates PermissionStore.can using the channel's computed permissions
-    // array. Accepts either a bit number ("6") or a bit value ("64") as a string,
-    // and a numeric permission mask.
+    // Computes the signed-in user's effective permissions on a channel the way
+    // Discord's PermissionStore does: @everyone role, then each of the user's
+    // roles, then guild overwrites, then channel overwrites. Returns true, false,
+    // or null when the cache lacks the guild or member data to decide.
     function can(channel, bit) {
         if (!channel) return false;
-        const perms = channel.permissions;
-        if (Array.isArray(perms)) {
-            const asNumber = String(bit);
-            const asValue = String(1 << bit);
-            return perms.indexOf(asNumber) !== -1 || perms.indexOf(asValue) !== -1;
+        if (!channel.guild_id) return false;
+        const guild = guildCache.get(channel.guild_id);
+        if (!guild) return null;
+        const myRoles = myRolesByGuild.get(channel.guild_id);
+        if (myRoles == null) return null;
+        if (myUserId != null && guild.ownerId === myUserId) return true;
+        let perms = 0n;
+        const everyone = guild.rolePerms.get(channel.guild_id);
+        if (everyone != null) perms |= everyone;
+        for (const roleId of myRoles) {
+            const rolePerms = guild.rolePerms.get(roleId);
+            if (rolePerms != null) perms |= rolePerms;
         }
-        if (typeof perms === "number") return (perms & (1 << bit)) !== 0;
-        return false;
+        perms = applyOverwrites(guild.overwrites, perms, channel.guild_id, guild.rolePositions, myRoles, myUserId);
+        perms = applyOverwrites(channel.permission_overwrites, perms, channel.guild_id, guild.rolePositions, myRoles, myUserId);
+        return (perms & (1n << BigInt(bit))) !== 0n;
+    }
+
+    // Applies one overwrite list in Discord's order: @everyone, then roles by
+    // position, then the member. allow adds bits, deny removes them.
+    function applyOverwrites(overwrites, perms, guildId, rolePositions, myRoles, myUserId) {
+        if (!Array.isArray(overwrites) || overwrites.length === 0) return perms;
+        const rank = (ow) => {
+            if (ow.type === 0) return ow.id === guildId ? 0 : 1 + (rolePositions.get(ow.id) || 0);
+            return 2;
+        };
+        const ordered = overwrites.slice().sort((a, b) => rank(a) - rank(b));
+        for (const ow of ordered) {
+            let matches = false;
+            if (ow.type === 0) matches = ow.id === guildId || myRoles.indexOf(ow.id) !== -1;
+            else if (ow.type === 1) matches = myUserId != null && ow.id === myUserId;
+            if (!matches) continue;
+            const allow = BigInt(String(ow.allow != null ? ow.allow : "0"));
+            const deny = BigInt(String(ow.deny != null ? ow.deny : "0"));
+            perms = (perms & ~deny) | allow;
+        }
+        return perms;
+    }
+
+    // Records a guild from a cache row ({properties, roles}) or a gateway guild
+    // object, for the permission computation above.
+    function noteGuild(g) {
+        try {
+            const props = g && g.properties ? g.properties : g;
+            if (!props || !props.id) return;
+            const id = String(props.id);
+            const roles = Array.isArray(g.roles) ? g.roles : [];
+            const rolePerms = new Map();
+            const rolePositions = new Map();
+            for (const role of roles) {
+                if (!role || !role.id) continue;
+                rolePerms.set(String(role.id), BigInt(String(role.permissions != null ? role.permissions : "0")));
+                rolePositions.set(String(role.id), typeof role.position === "number" ? role.position : 0);
+            }
+            const existing = guildCache.get(id) || {};
+            guildCache.set(id, {
+                ownerId: props.owner_id != null ? String(props.owner_id) : existing.ownerId || null,
+                rolePerms: rolePerms,
+                rolePositions: rolePositions,
+                overwrites: props.permission_overwrites || existing.overwrites || null
+            });
+        } catch (e) {}
     }
 
     function isPrivate(channel) {
@@ -174,12 +234,16 @@
     }
 
     // The original's isHiddenChannel. checkConnect adds the voice connect guard.
+    // can() returns null when the cache cannot decide, and unknown is never
+    // treated as hidden, so a voice join is only dropped when it is certain.
     function isHiddenChannel(target, checkConnect) {
         try {
             const channel = resolveChannel(target);
             if (!channel || isPrivate(channel) || STATIC_ROUTE_IDS.has(channel.id)) return false;
-            if (!can(channel, VIEW_CHANNEL_BIT)) return true;
-            return !!checkConnect && isGuildVocal(channel) && !can(channel, CONNECT_BIT);
+            const view = can(channel, VIEW_CHANNEL_BIT);
+            if (view === false) return true;
+            if (view == null) return false;
+            return !!checkConnect && isGuildVocal(channel) && can(channel, CONNECT_BIT) === false;
         } catch (e) {
             return false;
         }
@@ -375,7 +439,7 @@
 
     function buildLockScreenSections(channel) {
         const sections = [];
-        const isHidden = !can(channel, VIEW_CHANNEL_BIT);
+        const isHidden = can(channel, VIEW_CHANNEL_BIT) === false;
         const isObfuscated = hasFlag(channel, FLAG_OBFUSCATED);
         const typeName = channelTypeName(channel).toLowerCase();
 
@@ -567,11 +631,18 @@
 
     // ---- wiring ----
     function wireGateway() {
-        const channelEvents = ["channelCreate", "channelUpdate", "guildCreate", "guildUpdate"];
+        const channelEvents = ["channelCreate", "channelUpdate"];
         for (const name of channelEvents) {
             const sig = phoenix.gateway[name];
             if (!sig) continue;
             try { phoenix.on(sig, onChannelEvent); } catch (e) {}
+        }
+        for (const name of ["guildCreate", "guildUpdate"]) {
+            const sig = phoenix.gateway[name];
+            if (!sig) continue;
+            try {
+                phoenix.on(sig, (payload) => { noteGuild(payload); });
+            } catch (e) {}
         }
         const channelDelete = phoenix.gateway["channelDelete"];
         if (channelDelete) {
@@ -606,6 +677,36 @@
                     }
                 }
             } catch (e) {}
+            try {
+                const rows = await phoenix.stores.sql("SELECT k, CAST(v AS TEXT) AS v FROM guilds");
+                if (Array.isArray(rows)) {
+                    for (const row of rows) {
+                        try {
+                            noteGuild(JSON.parse(row.v));
+                        } catch (e) {}
+                    }
+                }
+            } catch (e) {}
+        })();
+    }
+
+    // Caches the signed-in user's role ids per guild, so can() can decide
+    // without a REST call. The members key is "<guildId>:<userId>", zero padded.
+    function seedMyRoles() {
+        if (!myUserId) return;
+        (async () => {
+            try {
+                const rows = await phoenix.stores.sql("SELECT k, CAST(v AS TEXT) AS v FROM members WHERE k LIKE ?", "%:" + myUserId.padStart(20, "0"));
+                if (!Array.isArray(rows)) return;
+                for (const row of rows) {
+                    try {
+                        const member = JSON.parse(row.v);
+                        if (!member || member.user_id !== myUserId) continue;
+                        const guildId = String(row.k).split(":")[0].replace(/^0+/, "");
+                        myRolesByGuild.set(guildId, Array.isArray(member.roles) ? member.roles.map(String) : []);
+                    } catch (e) {}
+                }
+            } catch (e) {}
         })();
     }
 
@@ -614,7 +715,10 @@
             while (!unloaded) {
                 try {
                     const here = phoenix.here ? phoenix.here() : null;
-                    if (here && here.user && here.user.id && !myUserId) myUserId = here.user.id;
+                    if (here && here.user && here.user.id && !myUserId) {
+                        myUserId = here.user.id;
+                        seedMyRoles();
+                    }
                     const channelId = here && here.channel ? here.channel.id : null;
                     syncLockScreen(channelId);
                 } catch (e) {}
