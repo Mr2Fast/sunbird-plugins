@@ -1,5 +1,5 @@
 // @description Manage your server emojis and stickers: clone any emoji or sticker from a message into another server, rename, delete, copy link, open link, and check slot counts before uploading.
-// @version 1.1.0
+// @version 1.1.3
 // @author Mr2Fast
 // @permissions discord http
 /**
@@ -25,15 +25,23 @@
  *   member's own permissions when the guild list omits them, so the server picker
  *   actually appears. Rename opens a page with a text field so you pick the new
  *   name instead of re-saving the old one.
+ *
+ * 1.1.1: notify sends the message as body (Phoenix reads body, not text) with a red
+ *   accent for errors, and clone/rename check the response status so a failed upload
+ *   reports instead of falsely toasting success.
+ *
+ * 1.1.2: the CDN image pull drops the forced browser User-Agent and Accept headers and
+ *   lets Phoenix's fetch use its own defaults, fixing the 415 the CDN answered.
+ *
+ * 1.1.3: the emoji clone no longer forces the .gif path. Discord answers 415 on the
+ *   .gif URL for static emoji and serves GIF only for animated ones, so the clone now
+ *   probes GIF first and falls back to WebP for static emoji, then uploads with the
+ *   matching extension and MIME type. Copy Emoji Link picks the format the same way.
  */
 (function () {
 	"use strict";
 
 	const CDN = "https://cdn.discordapp.com";
-	const CDN_HEADERS = {
-		"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-		"Accept": "image/webp,image/apng,image/*,*/*;q=0.8"
-	};
 	const EMOJI_URL_RE = /^https:\/\/cdn\.discordapp\.com\/emojis\/(\d+)\.\w+/;
 	// Discord default emoji/sticker slots by boost tier, plus MORE_STICKERS + tier 3 = 120.
 	const PREMIUM_TIER_STICKER_LIMIT = { 0: 5, 1: 15, 2: 30, 3: 60 };
@@ -46,7 +54,9 @@
 	}
 
 	function notify(text, danger) {
-		phoenix.ui.notify({ title: "Expression Manager", text, variant: danger ? "danger" : undefined });
+		// Phoenix's notify reads body for the message and accent (32-bit ARGB) for the
+		// badge color; there is no text or variant option.
+		phoenix.ui.notify({ title: "Expression Manager", body: text, accent: danger ? 0xFFFF0000 : undefined });
 	}
 
 	function sleep(ms) {
@@ -58,20 +68,25 @@
 		return trimmed.replace(/\s+/g, "_").replace(/[^A-Za-z0-9_\-]/g, "");
 	}
 
-	function emojiUrl(emojiId, size) {
-		return `${CDN}/emojis/${emojiId}.${size >= 128 ? "gif" : "webp"}?size=${size}&lossless=true&animated=true`;
+	function emojiUrl(emojiId, size, animated) {
+		const ext = animated ? "gif" : "webp";
+		return `${CDN}/emojis/${emojiId}.${ext}?size=${size}&lossless=true&animated=true`;
 	}
 
 	function stickerUrl(stickerId, ext, size) {
 		return `${CDN}/stickers/${stickerId}.${STICKER_EXT[ext] || "png"}?size=${size}&lossless=true&animated=true`;
 	}
 
-	async function jsonOrThrow(res) {
+	async function okOrThrow(res) {
 		if (!res.ok) {
 			let detail = "";
 			try { detail = await res.text(); } catch (_) { /* ignore */ }
 			throw new Error(`Discord API ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`);
 		}
+	}
+
+	async function jsonOrThrow(res) {
+		await okOrThrow(res);
 		return res.json();
 	}
 
@@ -195,11 +210,27 @@
 	}
 
 	async function fetchCdnText(url) {
-		const res = await phoenix.fetch(url, { headers: CDN_HEADERS, redirectHosts: ["cdn.discordapp.com"] });
+		const res = await phoenix.fetch(url, { redirectHosts: ["cdn.discordapp.com"] });
 		if (!res.ok) throw new Error(`CDN fetch failed: ${res.status}`);
 		const text = await res.text();
 		if (!text) throw new Error("CDN returned an empty body");
 		return text;
+	}
+
+	// Discord serves animated emoji on the .gif path and answers 415 for static emoji
+	// on that same path, so probe GIF first and fall back to WebP. The returned format
+	// drives both the fetched bytes and the upload filename/MIME so they always agree.
+	async function fetchEmojiAsset(emojiId) {
+		const opts = { redirectHosts: ["cdn.discordapp.com"] };
+		let res = await phoenix.fetch(emojiUrl(emojiId, 128, true), opts);
+		const animated = res.ok;
+		if (!animated) {
+			res = await phoenix.fetch(emojiUrl(emojiId, 128, false), opts);
+		}
+		if (!res.ok) throw new Error(`CDN fetch failed: ${res.status}`);
+		const text = await res.text();
+		if (!text) throw new Error("CDN returned an empty body");
+		return { text, ext: animated ? "gif" : "webp", contentType: animated ? "image/gif" : "image/webp" };
 	}
 
 	function multipartBody(fields, file) {
@@ -240,7 +271,7 @@
 			{ name: "file", filename: `${name}.${isAnimated ? "gif" : "webp"}`, contentType: isAnimated ? "image/gif" : "image/webp", content: image }
 		);
 		try {
-			await phoenix.discord.post(`/guilds/${guild.id}/emojis`, mp.body, { headers: { "Content-Type": mp.contentType } });
+			await okOrThrow(await phoenix.discord.post(`/guilds/${guild.id}/emojis`, mp.body, { headers: { "Content-Type": mp.contentType } }));
 			toast(`Cloned ${name} into ${guild.name}`);
 		} catch (err) {
 			notify(`Clone failed: ${err.message}`, true);
@@ -283,7 +314,7 @@
 			{ name: "file", filename: `${name}.${ext}`, contentType, content: image }
 		);
 		try {
-			await phoenix.discord.post(`/guilds/${guild.id}/stickers`, mp.body, { headers: { "Content-Type": mp.contentType } });
+			await okOrThrow(await phoenix.discord.post(`/guilds/${guild.id}/stickers`, mp.body, { headers: { "Content-Type": mp.contentType } }));
 			toast(`Cloned ${name} into ${guild.name}`);
 		} catch (err) {
 			notify(`Clone failed: ${err.message}`, true);
@@ -325,7 +356,7 @@
 				return;
 			}
 			try {
-				await phoenix.discord.patch(`/guilds/${guildId}/emojis/${emojiId}`, { name });
+				await okOrThrow(await phoenix.discord.patch(`/guilds/${guildId}/emojis/${emojiId}`, { name }));
 				toast(`Renamed to ${name}`);
 				if (handle) handle.close();
 			} catch (err) {
