@@ -1,5 +1,5 @@
 // @description Manage your server emojis and stickers: clone any emoji or sticker from a message into another server, rename, delete, copy link, open link, and check slot counts before uploading.
-// @version 1.1.4
+// @version 1.1.5
 // @author Mr2Fast
 // @permissions discord http
 /**
@@ -43,6 +43,12 @@
  *   round-trips through lossy text() and inflates on the way back out; Discord caps the
  *   uploaded asset at 32 MiB, so an oversized sticker would otherwise fail with a raw
  *   400 instead of a readable warning.
+ *
+ * 1.1.5: the emoji clone pulls WebP straight from the CDN instead of probing the .gif
+ *   path first, which is what made the CDN answer 415 for WebP-backed emoji (Discord
+ *   serves every emoji as WebP regardless of its original format). The sticker clone
+ *   pulls at 512px instead of 4096px so the upscaled asset stays under Discord's 32 MiB
+ *   cap instead of tripping error 50045.
  */
 (function () {
 	"use strict";
@@ -75,8 +81,12 @@
 	}
 
 	function emojiUrl(emojiId, size, animated) {
+		// Only used by "Copy Emoji Link" now (the clone fetches WebP directly in
+		// fetchEmojiAsset). Animated emojis get a .gif URL, static ones get .webp.
+		// This just hands the user a URL to paste, it is not a plugin fetch, so no
+		// 415 risk here.
 		const ext = animated ? "gif" : "webp";
-		return `${CDN}/emojis/${emojiId}.${ext}?size=${size}&lossless=true&animated=true`;
+		return `${CDN}/emojis/${emojiId}.${ext}?size=${size}`;
 	}
 
 	function stickerUrl(stickerId, ext, size) {
@@ -223,20 +233,16 @@
 		return text;
 	}
 
-	// Discord serves animated emoji on the .gif path and answers 415 for static emoji
-	// on that same path, so probe GIF first and fall back to WebP. The returned format
-	// drives both the fetched bytes and the upload filename/MIME so they always agree.
+	// Discord serves every emoji as WebP regardless of its original format, so pull WebP
+	// directly instead of probing the .gif path first. The old GIF-first probe is what
+	// made the CDN answer 415 for WebP-backed emojis; WebP keeps animated emoji animated.
 	async function fetchEmojiAsset(emojiId) {
 		const opts = { redirectHosts: ["cdn.discordapp.com"] };
-		let res = await phoenix.fetch(emojiUrl(emojiId, 128, true), opts);
-		const animated = res.ok;
-		if (!animated) {
-			res = await phoenix.fetch(emojiUrl(emojiId, 128, false), opts);
-		}
+		const res = await phoenix.fetch(`${CDN}/emojis/${emojiId}.webp?size=128`, opts);
 		if (!res.ok) throw new Error(`CDN fetch failed: ${res.status}`);
 		const text = await res.text();
 		if (!text) throw new Error("CDN returned an empty body");
-		return { text, ext: animated ? "gif" : "webp", contentType: animated ? "image/gif" : "image/webp" };
+		return { text, ext: "webp", contentType: "image/webp" };
 	}
 
 	function multipartBody(fields, file) {
@@ -303,13 +309,15 @@
 		}
 		let image;
 		try {
-			image = await fetchCdnText(stickerUrl(sticker.id, sticker.format_type, 4096));
+			// Pull at 512px, not 4096px. The big 4096 upscale is what pushed the asset
+			// past Discord's 32 MiB cap (error 50045); 512px keeps the upload small.
+			image = await fetchCdnText(stickerUrl(sticker.id, sticker.format_type, 512));
 		} catch (err) {
 			notify(`Could not fetch the sticker: ${err.message}`, true);
 			return;
 		}
 		// Phoenix JS has no byte path, so the image round-trips through lossy text() and
-		// inflates (~1.8x) on the way back out. Discord caps the uploaded asset at 32 MiB,
+		// inflates on the way back out. Discord caps the uploaded asset at 32 MiB,
 		// so bail early with a clear message instead of letting a fat sticker hit a raw 400.
 		if (image.length > MAX_STICKER_SIZE_BYTES) {
 			notify(`That sticker is too large to clone (${Math.round(image.length / 1024)} KB).`, true);
