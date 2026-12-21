@@ -1,7 +1,7 @@
 // @description Logs deleted, edited, and ghost-pinged messages, caches sent messages in memory, and lets you browse, import, and export the logs.
-// @version 1.0.0
+// @version 1.0.1
 // @author Mr2Fast
-// @permissions gateway discord
+// @permissions gateway discord http
 
 /*
  * Original: MessageLoggerEnhanced — "Improves MessageLogger with edited message history, ghost ping
@@ -84,7 +84,7 @@
         saveMessages: { type: "switch", title: "Save Messages", description: "Cache sent messages in memory so deleted and edited ones can be logged.", default: true },
         saveImages: { type: "switch", title: "Save Images", description: "Best-effort cache of attachments. Stored as text in storage (no native filesystem, binary is lossy).", default: false },
         sortNewest: { type: "switch", title: "Sort Newest First", description: "Show the newest logged messages first in the log browser.", default: true },
-        cacheMessagesFromServers: { type: "switch", title: "Cache Messages From Servers", description: "Cache every server message, not just whitelisted ones and DMs.", default: false },
+        cacheMessagesFromServers: { type: "switch", title: "Cache Messages From Servers", description: "Cache every server message, not just whitelisted ones and DMs. Needed so deleted server messages can be logged; the in-memory cache is capped by Cache Limit.", default: true },
         ignoreBots: { type: "switch", title: "Ignore Bots", description: "Skip logging messages from bots.", default: false },
         ignoreWebhooks: { type: "switch", title: "Ignore Webhooks", description: "Skip logging webhook messages.", default: false },
         ignoreSelf: { type: "switch", title: "Ignore My Messages", description: "Skip logging your own messages.", default: false },
