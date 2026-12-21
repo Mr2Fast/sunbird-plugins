@@ -1,18 +1,48 @@
 # sunbird-plugins
 
-Plugins ported from BetterDiscord to Sunbird / Phoenix (OpenCord Revived).
+Plugins ported to Sunbird / Phoenix (OpenCord Revived) from BetterDiscord, Vencord and Equicord.
 
 Ported by **Mr2Fast** and **Qwen4**.
 
 ## Plugins
 
 | Plugin | Ported from | Original version | Original author |
-| ----------------------- | ------------- | ---------------- | ---------------- |
+| --- | --- | --- | --- |
 | better-chat-names.js | BetterChatNames | v1.9.3 | Break-Ben |
+| better-mutual-servers.js | BetterMutualServers | none | EquicordDevs.Z1xus |
+| better-search.js | BetterSearch | none | theo |
+| better-upload-button.js | BetterUploadButton | none | Devs.fawn, Devs.Ven |
+| clip-upload.js | ClipUpload | none | qdnx, BachLe2000, pandaptable, Nyro, Jahsohsani |
+| direct-file-download.js | DirectFileDownload | none | imnotplayinginreallife |
 | discord-free-emojis.js | FreeEmojis | v1.11.3 | An0 & EpicGazel |
+| duplicate-category.js | DuplicateCategory | none | lethied |
 | expressionManager.js | expressionManager + ExpressionCloner | v0.0.1 | Ven, Nuckyz, scattagain, sadan & Narukami |
+| fix-codeblock-gap.js | FixCodeblockGap | none | Grzesiek11 |
+| ghosted.js | Ghosted | none | vei, sadan, justjxke, iamme |
+| image-utilities.js | ImageUtilities | v5.7.2 | DevilBro |
+| jump-to-top.js | JumpToTop | none | Devs.Kaerion |
+| message-link-embeds.js | MessageLinkEmbeds | none | TheSun, Ven, RyanCaoDev |
+| message-logger-enhanced.js | MessageLoggerEnhanced | none | Devs.Aria, EquicordDevs.keircn |
+| mini-chat.js | MiniChat | v0.8.9 | Snues |
+| new-plugins-manager.js | NewPluginsManager | none | Sqaaakoi |
+| no-onboarding-delay.js | NoOnboardingDelay | none | Devs.nekohaxx |
+| no-system-badge.js | NoSystemBadge | none | rushii |
+| open-in-app.js | OpenInApp | none | Ven, surgedevs |
+| picture-in-picture.js | PictureInPicture | none | Lumap |
+| preview-message.js | PreviewMessage | none | Aria |
+| search-fix.js | SearchFix | none | EquicordDevs.Jaxx |
+| show-all-message-buttons.js | ShowAllMessageButtons | none | Nuckyz |
+| show-hidden-channels.js | ShowHiddenChannels | none | Devs.BigDuck, Devs.AverageReactEnjoyer, Devs.D3SOX, Devs.Ven, Devs.Nuckyz, Devs.Nickyux, Devs.Rini, EquicordDevs.Oggetto |
+| show-hidden-things.js | ShowHiddenThings | none | Devs.Dolfies |
+| spotify-title-display.js | SpotifyTitleDisplay | v1.1.2 | Sewsho |
+| staff-tag.js | StaffTag | v1.7.4 | DevilBro |
+| uncompressed-images.js | Uncompressed Images | v4.00 | Knew |
+| voice-message-transcriber.js | VoiceMessageTranscriber | none | TheSun, EquicordDevs.tt |
+| who-reacted.js | WhoReacted | none | Ven, KannaDev, newwares, paige, BioTomateDE |
+| whos-watching.js | WhosWatching | none | EquicordDevs.Fres, Devs.thororen |
 
 ## Runtime
 
 - Sunbird (Phoenix). JS plugins load from `%LOCALAPPDATA%\DiscordPhoenix\sunbird\plugins`.
 - Plugins use the typed `phoenix` API on the QuickJS runtime.
+- Some ports are best-effort: anything needing browser-only APIs or native libraries is stubbed or skipped, and each file header documents what was dropped.
