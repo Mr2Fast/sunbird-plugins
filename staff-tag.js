@@ -1,5 +1,5 @@
 // @description Adds a Crown/Tag to Server Owners (or Admins/Management)
-// @version 1.0.0
+// @version 1.0.1
 // @author Mr2Fast
 // @permissions discord-read gateway
 
@@ -227,7 +227,7 @@
         return (r << 16) | (g << 8) | b;
     }
 
-    function argb(color) { return (0xff << 24) | (color & 0xffffff); }
+    function argb(color) { return ((0xff << 24) | (color & 0xffffff)) >>> 0; }
 
     // ---- REST resolution (all reads) ----
     async function getMe() {
@@ -310,7 +310,7 @@
     }
 
     function isThread(channel) {
-        return !!channel && (channel.type === 10 || channel.type === 11);
+        return !!channel && (channel.type === 10 || channel.type === 11 || channel.type === 12);
     }
 
     // ---- label logic (mirrors the original) ----
