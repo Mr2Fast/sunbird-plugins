@@ -1,5 +1,5 @@
 // @description Shows hidden channels you don't have access to in the channel list, and shows who's connected to private voice channels.
-// @version 1.0.1
+// @version 1.0.2
 // @author Mr2Fast
 // @permissions gateway gateway-send discord-read
 /*
@@ -715,11 +715,11 @@
             while (!unloaded) {
                 try {
                     const here = phoenix.here ? phoenix.here() : null;
-                    if (here && here.user && here.user.id && !myUserId) {
-                        myUserId = here.user.id;
+                    if (here && here.userId && !myUserId) {
+                        myUserId = here.userId;
                         seedMyRoles();
                     }
-                    const channelId = here && here.channel ? here.channel.id : null;
+                    const channelId = here ? here.channelId : null;
                     syncLockScreen(channelId);
                 } catch (e) {}
                 try { await phoenix.sleep(1000); } catch (e) { break; }
