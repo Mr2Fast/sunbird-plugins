@@ -1,5 +1,5 @@
 // @description Shows hidden channels you don't have access to in the channel list, and shows who's connected to private voice channels.
-// @version 1.0.3
+// @version 1.0.4
 // @author Mr2Fast
 // @permissions gateway gateway-send discord-read
 /*
@@ -481,8 +481,13 @@
         return { title, sections };
     }
 
+    function debugLog(text) {
+        try { if (phoenix.log && phoenix.log.info) phoenix.log.info(text); } catch (e) {}
+    }
+
     function closeLockScreen() {
         if (lockScreenHandle) {
+            debugLog("lock-close ch=" + String(lockScreenChannelId));
             try { lockScreenHandle.close(); } catch (e) {}
             lockScreenHandle = null;
         }
@@ -495,6 +500,7 @@
         try {
             const built = buildLockScreenSections(channel);
             lockScreenHandle = phoenix.ui.openPage({ title: built.title, sections: built.sections });
+            debugLog("lock-open ch=" + String(lockScreenChannelId) + " title=" + built.title);
         } catch (e) {
             lockScreenHandle = null;
         }
@@ -712,6 +718,7 @@
 
     function pollHere() {
         (async () => {
+            let lastKey = "";
             while (!unloaded) {
                 try {
                     const here = phoenix.here ? phoenix.here() : null;
@@ -720,6 +727,25 @@
                         seedMyRoles();
                     }
                     const channelId = here ? here.channelId : null;
+                    const ch = channelId != null ? channels.get(channelId) : null;
+                    const guild = ch && ch.guild_id ? guildCache.get(ch.guild_id) : null;
+                    const view = ch ? String(can(ch, VIEW_CHANNEL_BIT)) : "nocache";
+                    const connect = ch ? String(can(ch, CONNECT_BIT)) : "n/a";
+                    const hidden = ch ? String(isHiddenChannel(ch, false)) : "n/a";
+                    const key = String(channelId) + "|" + view + "|" + String(!!guild) +
+                        "|" + String(ch ? myRolesByGuild.has(ch.guild_id) : false) + "|" + hidden;
+                    if (key !== lastKey) {
+                        lastKey = key;
+                        if (ch) {
+                            debugLog("here ch=" + String(channelId) + " name=" + String(ch.name) +
+                                " type=" + String(ch.type) + " view=" + view + " connect=" + connect +
+                                " hidden=" + hidden + " hasGuild=" + String(!!guild) +
+                                " hasMyRoles=" + String(myRolesByGuild.has(ch.guild_id)) +
+                                " owner=" + String(!!(guild && myUserId != null && guild.ownerId === myUserId)));
+                        } else {
+                            debugLog("here ch=" + String(channelId) + " NOT-CACHED");
+                        }
+                    }
                     syncLockScreen(channelId);
                 } catch (e) {}
                 try { await phoenix.sleep(1000); } catch (e) { break; }
