@@ -1,7 +1,8 @@
 // @description Adds image and video utilities to Discord's menus: copy, open, save, reverse-search, and gallery browsing for media in messages, avatars, and icons.
-// @version 1.0.0
+// @version 1.0.1
 // @author Mr2Fast
 // @permissions discord-read http hooks
+// @platform desktop
 /*
  * ImageUtilities port for Sunbird/Phoenix — ported by Mr2Fast and Qwen4.
  * Original: ImageUtilities v5.7.2 by DevilBro.
