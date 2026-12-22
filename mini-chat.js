@@ -1,5 +1,5 @@
 // @description Pop out any chat into a small floating panel over Discord with a live message feed and a send box.
-// @version 1.0.0
+// @version 1.0.1
 // @author Mr2Fast
 // @permissions gateway discord
 /*
@@ -307,7 +307,14 @@
             label: "MiniChat",
             onPress(ctx) {
                 try {
-                    const channelId = ctx && ctx.channelId;
+                    // The header-button context carries a null channelId on this
+                    // build (build_message_context is called with channel 0), so
+                    // fall back to the live channel the button was pressed in.
+                    let channelId = ctx && ctx.channelId;
+                    if (!channelId) {
+                        const here = phoenix.here ? phoenix.here() : null;
+                        channelId = here && here.channelId;
+                    }
                     if (!channelId) {
                         toast("No open channel.");
                         return;
