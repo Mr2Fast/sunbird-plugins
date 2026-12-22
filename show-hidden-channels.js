@@ -1,5 +1,5 @@
 // @description Shows hidden channels you don't have access to in the channel list, and shows who's connected to private voice channels.
-// @version 1.0.2
+// @version 1.0.3
 // @author Mr2Fast
 // @permissions gateway gateway-send discord-read
 /*
@@ -93,7 +93,7 @@
     // Channels Discord treats as static routes rather than real channels.
     const STATIC_ROUTE_IDS = new Set(["browse", "customize", "guide"]);
     // Permission bit numbers (PermissionStore bits).
-    const VIEW_CHANNEL_BIT = 6;    // 1 << 6
+    const VIEW_CHANNEL_BIT = 10;   // 1 << 10
     const CONNECT_BIT = 20;       // 1 << 20
     // Channel flags.
     const FLAG_OBFUSCATED = 131072;
