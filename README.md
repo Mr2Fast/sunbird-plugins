@@ -14,6 +14,7 @@ Status reflects live use on the current Sunbird build.
 | --- | --- | --- | --- |
 | [better-chat-names.js](better-chat-names.js) | BetterChatNames | v1.9.3 | Break-Ben |
 | [discord-free-emojis.js](discord-free-emojis.js) | FreeEmojis | v1.11.3 | An0 & EpicGazel |
+| [emoji-spam.js](emoji-spam.js) | None | v1.0.0 | sunbird-plugins |
 | [ghosted.js](ghosted.js) | Ghosted | none | vei, sadan, justjxke, iamme |
 | [whos-watching.js](whos-watching.js) | WhosWatching | none | EquicordDevs.Fres, Devs.thororen |
 
