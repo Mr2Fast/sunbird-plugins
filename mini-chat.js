@@ -1,5 +1,5 @@
 // @description Pop out any chat into a small floating panel over Discord with a live message feed and a send box.
-// @version 1.0.1
+// @version 1.0.2
 // @author Mr2Fast
 // @permissions gateway discord
 /*
@@ -102,6 +102,18 @@
         return "[message]";
     }
 
+    // A DM and a group DM carry no channel name; their title comes from the
+    // recipients. A regular channel keeps its own name.
+    function channelTitle(channel) {
+        if (typeof channel.name === "string" && channel.name) return channel.name;
+        const recipients = Array.isArray(channel.recipients) ? channel.recipients : [];
+        const names = recipients
+            .map(r => (r && typeof r === "object") ? (r.global_name || r.username || "") : "")
+            .filter(n => n);
+        if (names.length) return names.join(", ");
+        return "DM";
+    }
+
     // One feed entry per message, deduped by id so the gateway event and the
     // REST response never double-add.
     function feedAdd(entry, message) {
@@ -128,10 +140,12 @@
             type: "field",
             title: "Message",
             description: "Type and press Send.",
-            // Echo the typed text back so a redraw never drops it.
+            // Echo the typed text back so a redraw never drops it, and so the
+            // runtime's record of the value it last gave stays current.
             value: entry.typed,
             onInput(text) {
                 entry.typed = text;
+                redraw(entry);
             }
         });
         sections.push({
@@ -243,8 +257,8 @@
                 toast("That kind of channel has no chat to pop out.");
                 return;
             }
-            // Same title rule as the original: the channel name, or "DM".
-            const name = typeof channel.name === "string" && channel.name ? channel.name : "DM";
+            // The channel name, or for a DM the recipient's name.
+            const name = channelTitle(channel);
             const entry = { channelId, name, feed: [], typed: "", handle: null };
             await seedFeed(entry);
             const handle = phoenix.ui.showFloatingPanel({
